@@ -1,0 +1,244 @@
+### API Rate Limiter & Abuse Detection System
+### Example API Requests
+
+@baseUrl = http://localhost:3000
+@apiKey = sk_demo_abc123xyz456
+
+###############################################################################
+# 1. Check Rate Limit - Normal Request (Should Allow)
+###############################################################################
+
+POST {{baseUrl}}/check
+Content-Type: application/json
+
+{
+  "apiKey": "{{apiKey}}",
+  "clientId": "user_123",
+  "metadata": {
+    "ip": "192.168.1.1",
+    "userAgent": "Mozilla/5.0"
+  }
+}
+
+# Expected Response:
+# {
+#   "allowed": true,
+#   "rateLimitInfo": {
+#     "limit": 10,
+#     "remaining": 9,
+#     "resetAt": 1702567890000
+#   }
+# }
+
+###############################################################################
+# 2. Check Rate Limit - Rapid Requests (Will Hit Limit)
+###############################################################################
+
+POST {{baseUrl}}/check
+Content-Type: application/json
+
+{
+  "apiKey": "{{apiKey}}",
+  "clientId": "user_123"
+}
+
+# Make this request 11+ times quickly to trigger rate limit
+# Expected Response (after limit):
+# {
+#   "allowed": false,
+#   "reason": "Rate limit exceeded",
+#   "rateLimitInfo": {
+#     "limit": 10,
+#     "remaining": 0,
+#     "resetAt": 1702567890000
+#   },
+#   "retryAfter": 8
+# }
+
+###############################################################################
+# 3. Get Status for API Key
+###############################################################################
+
+GET {{baseUrl}}/status/{{apiKey}}
+
+# Expected Response:
+# {
+#   "apiKey": "sk_demo_abc123xyz456",
+#   "isActive": true,
+#   "isBlocked": false,
+#   "rateLimit": {
+#     "limit": 10,
+#     "current": 3,
+#     "remaining": 7,
+#     "resetAt": 1702567890000
+#   },
+#   "abuse": {
+#     "violationCount": 0,
+#     "abuseScore": 0,
+#     "lastViolationTime": 0
+#   },
+#   "metadata": {
+#     "plan": "free",
+#     "totalRequests": 1523,
+#     "lastRequestTime": 1702567885000
+#   }
+# }
+
+###############################################################################
+# 4. Get Usage Statistics
+###############################################################################
+
+GET {{baseUrl}}/usage/{{apiKey}}
+
+# Expected Response:
+# {
+#   "apiKey": "sk_demo_abc123xyz456",
+#   "plan": "free",
+#   "totalRequests": 1523,
+#   "allowedRequests": 1450,
+#   "blockedRequests": 73,
+#   "lastRequestTime": 1702567885000,
+#   "currentPeriod": {
+#     "requestCount": 3,
+#     "limit": 10,
+#     "remaining": 7,
+#     "windowStart": 1702567880000,
+#     "windowEnd": 1702567890000
+#   },
+#   "abuseMetrics": {
+#     "totalViolations": 5,
+#     "currentAbuseScore": 8,
+#     "timesBlocked": 2
+#   }
+# }
+
+###############################################################################
+# 5. Invalid API Key (Should Reject)
+###############################################################################
+
+POST {{baseUrl}}/check
+Content-Type: application/json
+
+{
+  "apiKey": "invalid_key",
+  "clientId": "user_123"
+}
+
+# Expected Response:
+# {
+#   "allowed": false,
+#   "reason": "Invalid API key format"
+# }
+
+###############################################################################
+# 6. Missing API Key (Should Reject)
+###############################################################################
+
+POST {{baseUrl}}/check
+Content-Type: application/json
+
+{
+  "clientId": "user_123"
+}
+
+# Expected Response:
+# {
+#   "allowed": false,
+#   "reason": "API key is required"
+# }
+
+###############################################################################
+# 7. Simulate Abuse Detection
+###############################################################################
+
+# Make 15+ rapid requests to trigger rate limit violations
+# After 3 violations in 60 seconds, user will be blocked
+
+POST {{baseUrl}}/check
+Content-Type: application/json
+
+{
+  "apiKey": "{{apiKey}}",
+  "clientId": "abusive_user"
+}
+
+# After blocking, expected response:
+# {
+#   "allowed": false,
+#   "reason": "User is temporarily blocked",
+#   "retryAfter": 45
+# }
+
+###############################################################################
+# 8. Check Status After Block
+###############################################################################
+
+GET {{baseUrl}}/status/{{apiKey}}
+
+# Expected Response (when blocked):
+# {
+#   "apiKey": "sk_demo_abc123xyz456",
+#   "isActive": true,
+#   "isBlocked": true,
+#   "blockReason": "Excessive rate limit violations detected",
+#   "blockExpiry": 1702567945000,
+#   "rateLimit": { ... },
+#   "abuse": {
+#     "violationCount": 3,
+#     "abuseScore": 10,
+#     "lastViolationTime": 1702567885000
+#   },
+#   ...
+# }
+
+###############################################################################
+# 9. Wait for Auto-Unblock (60 seconds)
+###############################################################################
+
+# After 60 seconds, the background job will automatically unblock the user
+# Then retry the check request:
+
+POST {{baseUrl}}/check
+Content-Type: application/json
+
+{
+  "apiKey": "{{apiKey}}",
+  "clientId": "user_123"
+}
+
+# Expected Response (after unblock):
+# {
+#   "allowed": true,
+#   "rateLimitInfo": { ... }
+# }
+
+###############################################################################
+# Testing Different Plans
+###############################################################################
+
+### Free Plan (10 requests per 10 seconds)
+POST {{baseUrl}}/check
+Content-Type: application/json
+
+{
+  "apiKey": "sk_free_plan_key",
+  "clientId": "free_user"
+}
+
+### Pro Plan (100 requests per 10 seconds)
+POST {{baseUrl}}/check
+Content-Type: application/json
+
+{
+  "apiKey": "sk_pro_plan_key",
+  "clientId": "pro_user"
+}
+
+### Enterprise Plan (1000 requests per 10 seconds)
+POST {{baseUrl}}/check
+Content-Type: application/json
+
+{
+  "apiKey": "sk_enterprise_plan_key",
+  "clientId": "enterprise_user"
+}
