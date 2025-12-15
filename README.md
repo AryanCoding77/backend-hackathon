@@ -1,8 +1,10 @@
 # API Rate Limiter & Abuse Detection System
 
-A production-ready SaaS backend built with **Motia** that provides API rate limiting and abuse detection as a service.
+A production-ready SaaS backend built with **Motia** - a unified backend runtime that replaces Express, Redis, PostgreSQL, queues, and cron with a single primitive: **Steps**.
 
-> **🎯 Quick Links**: [Quick Start](docs/QUICKSTART.md) | [Architecture](docs/ARCHITECTURE.md) | [API Examples](examples/api-examples.http) | [Presentation](PRESENTATION.md)
+> **⚠️ IMPORTANT**: This is a **true Motia implementation** - not Express with Motia concepts. See [MOTIA_IMPLEMENTATION.md](MOTIA_IMPLEMENTATION.md) for details.
+
+> **🎯 Quick Links**: [Motia Implementation](MOTIA_IMPLEMENTATION.md) | [Architecture](docs/ARCHITECTURE.md) | [Presentation](PRESENTATION.md)
 
 ## 🎯 What This System Does
 
@@ -10,6 +12,14 @@ External client applications call this service using API keys to check if reques
 - **Rate limits** (e.g., 10 requests per 10 seconds)
 - **Abuse detection** (automatic blocking after violations)
 - **Plan-based limits** (free, pro, enterprise tiers)
+
+## 🎯 What is Motia?
+
+**Motia** is a unified backend runtime introduced for this hackathon that provides:
+- **Steps**: The single primitive for all execution (API handlers + background jobs)
+- **Durable State**: Persistent state managed by the runtime (replaces Redis + databases)
+- **Background Steps**: Scheduled execution without cron/queues
+- **Built-in Observability**: Structured logging and streaming
 
 ## 🚀 Why Motia?
 

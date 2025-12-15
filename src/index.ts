@@ -1,88 +1,115 @@
 /**
- * Main Entry Point - Motia Runtime
+ * Motia Application Entry Point
  * 
- * This file demonstrates how Motia replaces traditional backend stacks:
- * - No Express/Fastify (Motia handles HTTP)
- * - No Redis (Motia provides durable state)
- * - No cron jobs (Motia schedules background steps)
- * - No message queues (Motia handles async execution)
+ * This is a pure Motia application that uses:
+ * - Steps as the single primitive
+ * - Durable state managed by Motia runtime
+ * - Background Steps for scheduled tasks
+ * - Built-in observability and streaming
  * 
- * Everything is built using a single primitive: Steps
+ * NO Express, NO Redis, NO cron, NO queues
  */
 
-import { handleCheckRequest } from './api/checkEndpoint';
-import { handleStatusRequest } from './api/statusEndpoint';
-import { handleUsageRequest } from './api/usageEndpoint';
-import { resetExpiredCounters } from './background/counterReset';
-import { autoUnblockExpiredUsers } from './background/autoUnblock';
-import { Logger } from './utils/logger';
+import { MotiaApp, Step, BackgroundStep } from './motia/runtime';
+import { checkRateLimitStep } from './steps/checkRateLimitStep';
+import { getStatusStep } from './steps/getStatusStep';
+import { getUsageStep } from './steps/getUsageStep';
+import { resetCountersStep } from './steps/resetCountersStep';
+import { autoUnblockStep } from './steps/autoUnblockStep';
 
 /**
- * Motia Application Configuration
+ * Motia Application Definition
+ * 
+ * This configuration tells Motia runtime:
+ * - Which Steps handle which routes
+ * - Which Background Steps to schedule
+ * - Application metadata
  */
-export const app = {
+export const app: MotiaApp = {
   name: 'rate-limiter-saas',
   version: '1.0.0',
-
+  
   /**
-   * API Routes - Each route is a Motia Step
+   * API Steps
+   * Each route maps to a Step that Motia executes
    */
-  routes: {
-    'POST /check': handleCheckRequest,
-    'GET /status/:apiKey': handleStatusRequest,
-    'GET /usage/:apiKey': handleUsageRequest,
+  steps: {
+    // Rate limit check endpoint
+    'POST /check': checkRateLimitStep,
+    
+    // Status endpoint
+    'GET /status/:apiKey': getStatusStep,
+    
+    // Usage statistics endpoint
+    'GET /usage/:apiKey': getUsageStep,
   },
-
+  
   /**
-   * Background Jobs - Scheduled Motia Steps
-   * These replace cron jobs and message queues
+   * Background Steps
+   * Motia schedules these automatically
+   * No cron jobs or message queues needed
    */
-  backgroundJobs: [
+  backgroundSteps: [
     {
       name: 'reset-expired-counters',
-      handler: resetExpiredCounters,
-      schedule: '*/1 * * * *', // Every minute
+      step: resetCountersStep,
+      schedule: {
+        cron: '*/1 * * * *', // Every 1 minute
+      },
       config: {
-        intervalMs: 60000,
         batchSize: 100,
       },
     },
     {
       name: 'auto-unblock-users',
-      handler: autoUnblockExpiredUsers,
-      schedule: '*/30 * * * * *', // Every 30 seconds
-      config: {
-        checkIntervalMs: 30000,
+      step: autoUnblockStep,
+      schedule: {
+        cron: '*/30 * * * * *', // Every 30 seconds
       },
     },
   ],
+  
+  /**
+   * State Configuration
+   * Tells Motia what durable state to manage
+   */
+  state: {
+    // Rate limit counters per API key
+    rateLimits: {
+      type: 'map',
+      keyType: 'string', // API key
+      valueType: 'RateLimitState',
+    },
+    
+    // Abuse detection state per API key
+    abuseDetection: {
+      type: 'map',
+      keyType: 'string', // API key
+      valueType: 'AbuseDetectionState',
+    },
+    
+    // API key metadata
+    apiKeys: {
+      type: 'map',
+      keyType: 'string', // API key
+      valueType: 'ApiKeyMetadata',
+    },
+  },
+  
+  /**
+   * Observability Configuration
+   * Motia provides built-in logging and streaming
+   */
+  observability: {
+    structuredLogs: true,
+    streaming: true,
+    metrics: true,
+    tracing: true,
+  },
 };
 
 /**
- * Application startup
+ * Export for Motia runtime
+ * Motia CLI will load this and start the application
  */
-export async function main() {
-  Logger.info('application_starting', {
-    name: app.name,
-    version: app.version,
-  });
-
-  // Motia runtime handles all the infrastructure
-  // No need to set up Express, Redis, databases, etc.
-
-  Logger.info('application_ready', {
-    routes: Object.keys(app.routes),
-    backgroundJobs: app.backgroundJobs.map((j) => j.name),
-  });
-}
-
-// Start the application
-if (require.main === module) {
-  main().catch((error) => {
-    Logger.error('application_failed_to_start', {
-      error: error.message,
-      stack: error.stack,
-    });
-    process.exit(1);
-  });
-}
+export default app;
